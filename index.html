@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes">
+    <title>Panaderías · Stock de descansos</title>
+    <link href='https://cdn.jsdelivr.net/npm/fullcalendar@5.11.3/main.min.css' rel='stylesheet' />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.25/jspdf.plugin.autotable.min.js"></script>
+    <style>
+        * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; margin: 0; padding: 0; }
+        body { background: #f4f7fb; padding: 12px; min-height: 100vh; display: flex; flex-direction: column; }
+        .app-container { max-width: 600px; margin: 0 auto; width: 100%; background: white; border-radius: 28px; box-shadow: 0 8px 20px rgba(0,0,0,0.05); overflow: hidden; padding: 20px 16px 30px; }
+        h1 { font-size: 1.8rem; font-weight: 600; color: #3d2b1a; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+        h1 small { font-size: 0.8rem; background: #f0e5d5; color: #7a4d2e; padding: 4px 12px; border-radius: 40px; }
+        .empresa-selector { display: flex; gap: 8px; margin-bottom: 24px; }
+        .empresa-btn { flex: 1; background: #e9ecf0; border: none; padding: 14px 0; border-radius: 60px; font-weight: 600; color: #3a4e65; cursor: pointer; }
+        .empresa-btn.activa { background: #b45f2b; color: white; }
+        .seccion { background: #f9fbfd; border-radius: 24px; padding: 16px 14px; margin-bottom: 24px; border: 1px solid #dee7f0; }
+        .seccion h2 { font-size: 1.4rem; font-weight: 500; color: #4a3729; display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+        .form-turno { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 8px; }
+        .form-turno select, .form-turno input, .form-turno button { padding: 12px 14px; border-radius: 40px; border: 1px solid #cbd6e4; flex: 1 1 auto; }
+        .form-turno button { background: #b45f2b; color: white; border: none; font-weight: 600; flex: 0 0 auto; cursor: pointer; }
+        .form-turno .btn-descanso { background: #3a856a; }
+        #calendar { margin: 20px 0 10px; background: white; border-radius: 28px; padding: 12px 8px; border: 1px solid #dae2ec; }
+        .print-botones { display: flex; gap: 10px; margin-top: 12px; margin-bottom: 24px; }
+        .print-botones button { flex: 1; background: #4a3729; color: white; border: none; padding: 14px; border-radius: 40px; font-size: 1rem; font-weight: 600; cursor: pointer; }
+        #employee-list { list-style: none; display: flex; flex-direction: column; gap: 10px; }
+        .empleado-item { background: white; border-radius: 60px; padding: 8px 16px; display: flex; align-items: center; justify-content: space-between; border: 1px solid #d4e0ec; }
+        .stock-desc { font-size: 0.8rem; background: #e8f0e8; padding: 4px 10px; border-radius: 30px; color: #2a5c3e; font-weight: 600; }
+        .btn-circulo { background: #b45f2b; border: none; color: white; width: 44px; height: 44px; border-radius: 40px; font-size: 1.8rem; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+        
+        /* TOAST */
+        #toast-container { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 9999; display: flex; flex-direction: column; gap: 10px; width: 90%; max-width: 350px; }
+        .toast { background: #333; color: white; padding: 12px 20px; border-radius: 50px; font-size: 0.95rem; text-align: center; box-shadow: 0 10px 25px rgba(0,0,0,0.2); animation: slideUp 0.3s ease-out; }
+        .toast.success { background: #3a856a; }
+        .toast.error { background: #c83e4d; }
+        @keyframes slideUp { from { transform: translateY(100px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+        /* MODALES */
+        #edit-modal, #day-modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.4); backdrop-filter: blur(3px); align-items: center; justify-content: center; z-index: 1000; }
+        .modal-content { background: white; width: 92%; max-width: 440px; border-radius: 40px; padding: 28px 22px; max-height: 80vh; overflow-y: auto; }
+        .modal-content h3 { font-size: 1.5rem; margin-bottom: 15px; color: #4a3729; }
+        .modal-content input { width: 100%; padding: 14px; border-radius: 30px; border: 1px solid #ccc; margin-bottom: 15px; }
+        .descansos-lista, .day-info-list { list-style: none; margin: 12px 0; border: 1px solid #e2eaf3; border-radius: 24px; padding: 10px; max-height: 150px; overflow-y: auto; }
+        .descanso-item, .day-info-item { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; background: #f3f7fd; border-radius: 40px; margin-bottom: 6px; }
+        .modal-actions { display: flex; gap: 10px; margin-top: 22px; }
+        .modal-actions button { flex: 1; padding: 14px; border-radius: 40px; border: none; font-weight: 600; cursor: pointer; }
+        .btn-delete-small { background: #c83e4d; color: white; border: none; border-radius: 30px; padding: 6px 12px; font-weight: bold; cursor: pointer; }
+        .stock-info { font-size: 0.9rem; text-align: center; margin-bottom: 10px; font-weight: 600; }
+    </style>
+</head>
+<body>
+
+<div id="toast-container"></div>
+
+<div class="app-container">
+    <h1>🥖 Panaderías <small>LA MEJOR</small></h1>
+
+    <div class="empresa-selector">
+        <button class="empresa-btn activa" data-emp="1">🍞 LA MEJOR (GRANDE)</button>
+        <button class="empresa-btn" data-emp="2">🥐 LA MEJOR (PEQUEÑA)</button>
+    </div>
+
+    <div class="seccion">
+        <h2>⏰ Asignar turno / descanso</h2>
+        <div class="form-turno">
+            <select id="shift-employee"></select>
+            <input type="date" id="shift-date">
+            <select id="shift-type">
+	 <option>Completo</option>
+                <option>Mañana</option>
+                <option>Tarde</option>
+                <option>Noche</option>
+	 <option>Medio</option>
+            </select>
+            <button id="add-shift">Asignar turno</button>
+            <button id="add-rest" class="btn-descanso">Asignar descanso</button>
+        </div>
+    </div>
+
+    <div id="calendar"></div>
+
+    <div class="print-botones">
+        <button id="share-week">📤 Compartir Semana</button>
+        <button id="share-month">📤 Compartir Mes</button>
+    </div>
+
+    <div class="seccion">
+        <h2>👥 Empleados <button class="btn-circulo" id="add-employee">+</button></h2>
+        <ul id="employee-list"></ul>
+    </div>
+</div>
+
+<div id="edit-modal">
+    <div class="modal-content">
+        <h3>✏️ Editar empleado</h3>
+        <label style="margin-left:10px; font-size:0.9rem;">Nombre</label>
+        <input type="text" id="edit-name">
+        <label style="margin-left:10px; font-size:0.9rem;">Límite de descansos</label>
+        <input type="number" id="edit-max-descansos" min="0">
+        
+        <h4>📅 Descansos asignados (<span id="count-desc">0</span>)</h4>
+        <ul id="edit-desc-list" class="descansos-lista"></ul>
+        
+        <div class="stock-info" id="edit-stock-msg"></div>
+
+        <div class="modal-actions">
+            <button id="save-employee" style="background:#b45f2b; color:white;">💾 Guardar</button>
+            <button id="close-edit-modal">Cancelar</button>
+        </div>
+    </div>
+</div>
+
+<div id="day-modal">
+    <div class="modal-content">
+        <h3 id="day-modal-title">Info del día</h3>
+        <div id="day-modal-body" class="day-info-list"></div>
+        <div class="modal-actions">
+            <button id="close-day-modal" style="background: #4a3729; color: white;">Cerrar</button>
+        </div>
+    </div>
+</div>
+
+<script src='https://cdn.jsdelivr.net/npm/fullcalendar@5.11.3/main.min.js'></script>
+<script src='https://cdn.jsdelivr.net/npm/fullcalendar@5.11.3/locales/es.js'></script>
+
+<script>
+(function() {
+    let employees = [];
+    let shifts = [];
+    let currentCompanyId = 1;
+    let currentEditId = null;
+    const STORAGE_KEY = 'gestion_turnos_v5';
+
+    function showToast(message, type = 'info') {
+        const container = document.getElementById('toast-container');
+        const toast = document.createElement('div');
+        toast.className = `toast ${type}`;
+        toast.innerText = message;
+        container.appendChild(toast);
+        setTimeout(() => { toast.style.opacity = '0'; setTimeout(() => toast.remove(), 500); }, 3000);
+    }
+
+    function loadFromStorage() {
+        const stored = localStorage.getItem(STORAGE_KEY);
+        if (stored) {
+            const data = JSON.parse(stored);
+            employees = data.employees || [];
+            shifts = data.shifts || [];
+        }
+    }
+    function saveToStorage() { localStorage.setItem(STORAGE_KEY, JSON.stringify({ employees, shifts })); }
+
+    loadFromStorage();
+
+    // --- GESTIÓN DE EMPLEADOS ---
+    document.getElementById('add-employee').onclick = () => {
+        const name = prompt('Nombre del nuevo empleado:');
+        if (!name || name.trim() === '') return;
+        employees.push({ id: Date.now(), companyId: currentCompanyId, name: name.trim(), maxDescansos: 4, descansos: [] });
+        saveToStorage(); refreshUI(); showToast('Empleado agregado', 'success');
+    };
+
+    function openEditModal(empId) {
+        const emp = employees.find(e => e.id === empId);
+        if (!emp) return;
+        currentEditId = empId;
+        document.getElementById('edit-name').value = emp.name;
+        document.getElementById('edit-max-descansos').value = emp.maxDescansos || 4;
+        renderEditDescansos(emp);
+        document.getElementById('edit-modal').style.display = 'flex';
+    }
+
+    function renderEditDescansos(emp) {
+        const list = document.getElementById('edit-desc-list');
+        const count = document.getElementById('count-desc');
+        const msg = document.getElementById('edit-stock-msg');
+        
+        const dList = emp.descansos || [];
+        count.innerText = dList.length;
+        list.innerHTML = dList.map(d => `
+            <li class="descanso-item">
+                <span>${d}</span>
+                <button class="btn-delete-small" onclick="removeDescFromEdit('${d}')">✕</button>
+            </li>
+        `).join('') || '<p style="text-align:center; font-size:0.8rem; color:#999;">Sin descansos</p>';
+
+        const max = parseInt(document.getElementById('edit-max-descansos').value) || 2;
+        if (dList.length >= max) {
+            msg.innerText = "Límite alcanzado ⚠️"; msg.style.color = "#c83e4d";
+        } else {
+            msg.innerText = `Cupo disponible: ${max - dList.length} ✅`; msg.style.color = "#3a856a";
+        }
+    }
+
+    window.removeDescFromEdit = (date) => {
+        const emp = employees.find(e => e.id === currentEditId);
+        if (emp) {
+            emp.descansos = emp.descansos.filter(d => d !== date);
+            renderEditDescansos(emp);
+        }
+    };
+
+    document.getElementById('save-employee').onclick = () => {
+        const emp = employees.find(e => e.id === currentEditId);
+        if (emp) {
+            emp.name = document.getElementById('edit-name').value;
+            emp.maxDescansos = parseInt(document.getElementById('edit-max-descansos').value);
+            saveToStorage(); refreshUI();
+            document.getElementById('edit-modal').style.display = 'none';
+            showToast('Empleado actualizado', 'success');
+        }
+    };
+
+    document.getElementById('close-edit-modal').onclick = () => document.getElementById('edit-modal').style.display = 'none';
+
+    // --- CALENDARIO INTERACTIVO ---
+    function openDayModal(dateStr) {
+        const [y, m, d] = dateStr.split('-');
+        document.getElementById('day-modal-title').innerText = `Info del ${d}/${m}/${y}`;
+        const body = document.getElementById('day-modal-body');
+        body.innerHTML = '';
+
+        const dayShifts = shifts.filter(s => s.date === dateStr && employees.find(e => e.id === s.employeeId)?.companyId === currentCompanyId);
+        const dayRests = employees.filter(e => e.companyId === currentCompanyId && e.descansos?.includes(dateStr));
+
+        if (dayShifts.length === 0 && dayRests.length === 0) {
+            body.innerHTML = '<p style="text-align:center; padding:10px;">Nada para hoy.</p>';
+        } else {
+            dayShifts.forEach(s => {
+                const emp = employees.find(e => e.id === s.employeeId);
+                const item = document.createElement('div');
+                item.className = 'day-info-item';
+                item.innerHTML = `<span><strong>${emp.name}</strong>: ${s.shiftType}</span>
+                                 <button class="btn-delete-small" onclick="deleteEntry(${s.id}, 'shift', '${dateStr}')">✕</button>`;
+                body.appendChild(item);
+            });
+            dayRests.forEach(emp => {
+                const item = document.createElement('div');
+                item.className = 'day-info-item';
+                item.style.borderLeft = "5px solid #3a856a";
+                item.innerHTML = `<span><strong>${emp.name}</strong>: DESC</span>
+                                 <button class="btn-delete-small" onclick="deleteEntry(${emp.id}, 'rest', '${dateStr}')">✕</button>`;
+                body.appendChild(item);
+            });
+        }
+        document.getElementById('day-modal').style.display = 'flex';
+    }
+
+    window.deleteEntry = (id, type, date) => {
+        if (!confirm('¿Eliminar?')) return;
+        if (type === 'shift') { shifts = shifts.filter(s => s.id !== id); }
+        else {
+            const emp = employees.find(e => e.id === id);
+            if (emp) emp.descansos = emp.descansos.filter(d => d !== date);
+        }
+        saveToStorage(); renderCalendar(); openDayModal(date); showToast('Eliminado', 'success');
+    };
+
+    document.getElementById('close-day-modal').onclick = () => document.getElementById('day-modal').style.display = 'none';
+
+    // --- COMPARTIR PDF ---
+    async function generarYCompartirPDF(tipo) {
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF();
+        const hoy = new Date();
+        let inicio, fin;
+        if (tipo === 'week') {
+            const first = hoy.getDate() - hoy.getDay() + (hoy.getDay() === 0 ? -6 : 1);
+            inicio = new Date(new Date().setDate(first));
+            fin = new Date(new Date().setDate(first + 6));
+        } else {
+            inicio = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
+            fin = new Date(hoy.getFullYear(), hoy.getMonth() + 1, 0);
+        }
+
+        const empresa = currentCompanyId === 1 ? 'LA MEJOR (GRANDE)' : 'LA MEJOR (PEQUEÑA)';
+        doc.text(`Reporte de Turnos: ${empresa}`, 14, 15);
+        
+        const empleadosFil = employees.filter(e => e.companyId === currentCompanyId);
+        const headers = [['Fecha', ...empleadosFil.map(e => e.name)]];
+        const rows = [];
+        let curr = new Date(inicio);
+        while (curr <= fin) {
+            const dStr = curr.toISOString().split('T')[0];
+            const row = [curr.toLocaleDateString('es-ES', {weekday: 'short', day: '2-digit'})];
+            empleadosFil.forEach(emp => {
+                const esDesc = emp.descansos?.includes(dStr);
+                const turno = shifts.find(s => s.employeeId === emp.id && s.date === dStr);
+                row.push(esDesc ? 'DESC' : (turno ? turno.shiftType : '-'));
+            });
+            rows.push(row);
+            curr.setDate(curr.getDate() + 1);
+        }
+
+        doc.autoTable({ startY: 25, head: headers, body: rows, theme: 'grid', headStyles: { fillColor: [180, 95, 43] } });
+        const pdfBlob = doc.output('blob');
+        const file = new File([pdfBlob], `turnos_${tipo}.pdf`, { type: 'application/pdf' });
+
+        if (navigator.share && navigator.canShare({ files: [file] })) {
+            await navigator.share({ files: [file], title: 'Turnos' });
+        } else {
+            doc.save(`turnos_${tipo}.pdf`);
+            showToast('PDF descargado', 'success');
+        }
+    }
+
+    let calendar;
+    function renderCalendar() {
+        if (calendar) calendar.destroy();
+        calendar = new FullCalendar.Calendar(document.getElementById('calendar'), {
+            initialView: 'dayGridMonth', locale: 'es', height: 'auto',
+            dateClick: (info) => openDayModal(info.dateStr),
+            events: [
+                ...shifts.map(s => ({ title: `${employees.find(e=>e.id===s.employeeId)?.name} (${s.shiftType})`, start: s.date, color: '#b45f2b', extendedProps: {date: s.date} })),
+                ...employees.flatMap(e => (e.descansos || []).map(d => ({ title: `${e.name} (DESC)`, start: d, color: '#3a856a', extendedProps: {date: d} })))
+            ],
+            eventClick: (info) => openDayModal(info.event.extendedProps.date)
+        });
+        calendar.render();
+    }
+
+    function refreshUI() {
+        const fil = employees.filter(e => e.companyId === currentCompanyId);
+        document.getElementById('shift-employee').innerHTML = fil.map(e => `<option value="${e.id}">${e.name}</option>`).join('');
+        document.getElementById('employee-list').innerHTML = fil.map(e => `
+            <li class="empleado-item">
+                <span><strong>${e.name}</strong></span>
+                <div style="display:flex; align-items:center; gap:10px;">
+                    <span class="stock-desc">${e.descansos?.length || 0}/${e.maxDescansos || 2} desc</span>
+                    <button onclick="openEditEmp(${e.id})" style="background:none; border:none; cursor:pointer;">✏️</button>
+                    <button onclick="delEmp(${e.id})" style="background:none; border:none; cursor:pointer;">🗑️</button>
+                </div>
+            </li>
+        `).join('');
+        renderCalendar();
+    }
+
+    window.openEditEmp = (id) => openEditModal(id);
+    window.delEmp = (id) => { if(confirm('¿Eliminar empleado?')) { employees = employees.filter(e=>e.id!==id); saveToStorage(); refreshUI(); } };
+
+    document.getElementById('share-week').onclick = () => generarYCompartirPDF('week');
+    document.getElementById('share-month').onclick = () => generarYCompartirPDF('month');
+    
+    document.querySelectorAll('.empresa-btn').forEach(btn => {
+        btn.onclick = (e) => {
+            document.querySelectorAll('.empresa-btn').forEach(b => b.classList.remove('activa'));
+            btn.classList.add('activa');
+            currentCompanyId = parseInt(btn.dataset.emp);
+            refreshUI();
+        };
+    });
+
+    document.getElementById('add-shift').onclick = () => {
+        const empId = parseInt(document.getElementById('shift-employee').value);
+        const date = document.getElementById('shift-date').value;
+        const type = document.getElementById('shift-type').value;
+        if (!date) return showToast('Elige una fecha', 'error');
+        shifts.push({ id: Date.now(), employeeId: empId, date, shiftType: type });
+        saveToStorage(); refreshUI(); showToast('Turno asignado', 'success');
+    };
+
+    document.getElementById('add-rest').onclick = () => {
+        const empId = parseInt(document.getElementById('shift-employee').value);
+        const date = document.getElementById('shift-date').value;
+        const emp = employees.find(e => e.id === empId);
+        if (!date) return showToast('Elige una fecha', 'error');
+        if (emp.descansos?.length >= (emp.maxDescansos || 2)) return showToast('Límite de descansos', 'error');
+        if (!emp.descansos) emp.descansos = [];
+        emp.descansos.push(date);
+        saveToStorage(); refreshUI(); showToast('Descanso asignado', 'success');
+    };
+
+    refreshUI();
+})();
+</script>
+</body>
+</html>
